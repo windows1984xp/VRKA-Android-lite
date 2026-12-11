@@ -202,9 +202,9 @@ internal class ResumeCredentialStore(
             overlapSha256 = obj.optString("overlapSha256").takeIf { it.isNotBlank() },
             createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
             fromBrowserFallback = obj.optBoolean("fromBrowserFallback", false),
-            pageTitle = GeckoMediaBridge.sanitizeTextField(
+            pageTitle = TextSanitizer.sanitizeTextField(
                 obj.optString("pageTitle"),
-                GeckoMediaBridge.MAX_TITLE_CHARS,
+                TextSanitizer.MAX_TITLE_CHARS,
             ),
         )
     }

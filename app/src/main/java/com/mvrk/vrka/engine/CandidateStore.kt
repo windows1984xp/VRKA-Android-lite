@@ -143,9 +143,9 @@ class CandidateStore(
         if (cleanHeaders.isNotEmpty()) {
             candidate.requiredHeaders.putAll(cleanHeaders)
         }
-        val cleanPageTitle = com.mvrk.vrka.GeckoMediaBridge.sanitizeTextField(
+        val cleanPageTitle = com.mvrk.vrka.TextSanitizer.sanitizeTextField(
             pageTitle,
-            com.mvrk.vrka.GeckoMediaBridge.MAX_TITLE_CHARS,
+            com.mvrk.vrka.TextSanitizer.MAX_TITLE_CHARS,
         )
         if (cleanPageTitle.isNotBlank()) {
             candidate.pageTitle = cleanPageTitle

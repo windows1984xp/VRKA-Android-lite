@@ -2185,6 +2185,6 @@ internal object FallbackOutputNaming {
     }
 
     private fun sanitizeCandidate(raw: String): String? =
-        GeckoMediaBridge.sanitizeTextField(raw, GeckoMediaBridge.MAX_TITLE_CHARS)
+        TextSanitizer.sanitizeTextField(raw, TextSanitizer.MAX_TITLE_CHARS)
             .takeIf { it.isNotBlank() }
 }

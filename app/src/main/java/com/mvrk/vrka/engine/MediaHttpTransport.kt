@@ -7,7 +7,6 @@ import com.mvrk.vrka.NetworkTargetPolicy
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import org.mozilla.geckoview.GeckoRuntime
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -283,83 +282,6 @@ class OkHttpMediaTransport(
                     )
                 )
                 .build()
-        }
-    }
-}
-
-/**
- * GeckoView browser-context transport for cases requiring session state,
- * internal Gecko cookies, and anti-bot validation.
- */
-class GeckoBrowserContextTransport(
-    private val runtime: GeckoRuntime,
-) : MediaHttpTransport {
-
-    override val transportName: String = "GeckoBrowserContextTransport"
-    private val underlying = GeckoWebExecutorTransport(runtime)
-
-    override suspend fun fetchTextBounded(
-        url: String,
-        headers: Map<String, String>,
-        maxBytes: Long
-    ): String {
-        val response = underlying.fetch(GeckoTransportRequest(url = url, headers = headers))
-        response.use { resp ->
-            val cl = resp.contentLength
-            if (cl > maxBytes) {
-                throw OversizedPayloadException("Gecko payload size ($cl bytes) exceeds bounded manifest limit of $maxBytes bytes for ${com.mvrk.vrka.DiagnosticStore.sanitizeUrl(url)}")
-            }
-
-            val body = resp.body ?: throw IOException("Empty body from Gecko fetch of ${com.mvrk.vrka.DiagnosticStore.sanitizeUrl(url)}")
-            val buffer = ByteArray(8192)
-            val baos = ByteArrayOutputStream()
-            var totalRead = 0L
-
-            while (true) {
-                val read = body.read(buffer)
-                if (read == -1) break
-                totalRead += read
-                if (totalRead > maxBytes) {
-                    throw OversizedPayloadException("Streaming Gecko payload exceeded bounded manifest limit of $maxBytes bytes for ${com.mvrk.vrka.DiagnosticStore.sanitizeUrl(url)}")
-                }
-                baos.write(buffer, 0, read)
-            }
-            return baos.toString(Charsets.UTF_8.name())
-        }
-    }
-
-    override suspend fun downloadToFile(
-        url: String,
-        headers: Map<String, String>,
-        destination: File,
-        onProgress: ((bytesRead: Long, totalBytes: Long?) -> Unit)?,
-        cancellationToken: EngineCancellationToken?
-    ): Long {
-        destination.parentFile?.mkdirs()
-        FileOutputStream(destination).use { fos ->
-            return underlying.downloadToStream(
-                request = GeckoTransportRequest(url = url, headers = headers),
-                output = fos,
-                onProgress = { written, total ->
-                    onProgress?.invoke(written, if (total > 0) total else null)
-                },
-                isCancelled = { cancellationToken?.isCancelled() == true }
-            )
-        }
-    }
-
-    override suspend fun head(
-        url: String,
-        headers: Map<String, String>
-    ): TransportHeaderInfo {
-        val resp = underlying.fetch(GeckoTransportRequest(url = url, headers = headers))
-        resp.use {
-            return TransportHeaderInfo(
-                statusCode = it.statusCode,
-                contentLength = if (it.contentLength >= 0) it.contentLength else null,
-                contentType = it.contentType,
-                headers = it.headers
-            )
         }
     }
 }

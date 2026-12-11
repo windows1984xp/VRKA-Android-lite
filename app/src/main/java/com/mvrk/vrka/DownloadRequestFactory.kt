@@ -44,7 +44,7 @@ internal object DownloadRequestFactory {
         pageTitle: String = request.browserTabTitle,
     ): DownloadRequest {
         require(CustomCommandPolicy.isHttpUrl(mediaUrl)) { "Browser fallback candidate must be a valid http or https URL." }
-        val cleanTabTitle = GeckoMediaBridge.sanitizeTextField(pageTitle, GeckoMediaBridge.MAX_TITLE_CHARS)
+        val cleanTabTitle = TextSanitizer.sanitizeTextField(pageTitle, TextSanitizer.MAX_TITLE_CHARS)
         return request.copy(
             // Keep the public page as the job's user-facing source. The private candidate is only
             // an internal transfer input and must not inherit custom command/header state.

@@ -105,13 +105,13 @@ internal object JobJsonCodec {
             playlistItemId = if (json.isNull("playlistItemId")) null else json.optString("playlistItemId").takeIf { it.isNotBlank() && it != "null" },
             playlistTitle = json.optString("playlistTitle"),
             fromBrowserFallback = json.optBoolean("fromBrowserFallback", false),
-            browserTabTitle = com.mvrk.vrka.GeckoMediaBridge.sanitizeTextField(
+            browserTabTitle = com.mvrk.vrka.TextSanitizer.sanitizeTextField(
                 json.optString("browserTabTitle"),
-                com.mvrk.vrka.GeckoMediaBridge.MAX_TITLE_CHARS,
+                com.mvrk.vrka.TextSanitizer.MAX_TITLE_CHARS,
             ),
-            explicitFilename = com.mvrk.vrka.GeckoMediaBridge.sanitizeTextField(
+            explicitFilename = com.mvrk.vrka.TextSanitizer.sanitizeTextField(
                 json.optString("explicitFilename"),
-                com.mvrk.vrka.GeckoMediaBridge.MAX_TITLE_CHARS,
+                com.mvrk.vrka.TextSanitizer.MAX_TITLE_CHARS,
             ),
         )
     }

@@ -46,7 +46,6 @@ val signingProperties = if (productionSigningRequested) {
 } else {
     null
 }
-val geckoViewVersion = "161.0.20261118180411"
 val ffmpegVersion = "7.1.1"
 
 extensions.configure<ApplicationExtension> {
@@ -68,7 +67,6 @@ extensions.configure<ApplicationExtension> {
         }
         versionCode = 50300
         versionName = "5.3.0"
-        buildConfigField("String", "GECKOVIEW_VERSION", "\"$geckoViewVersion\"")
         buildConfigField("String", "FFMPEG_VERSION", "\"$ffmpegVersion\"")
 
         ndk {
@@ -286,7 +284,6 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.3.0")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:$geckoViewVersion")
     implementation("org.bouncycastle:bcpg-jdk18on:1.87")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("androidx.work:work-runtime-ktx:2.12.0")

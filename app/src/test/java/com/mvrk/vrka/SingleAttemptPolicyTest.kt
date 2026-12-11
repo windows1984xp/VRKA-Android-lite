@@ -22,9 +22,9 @@ class SingleAttemptPolicyTest {
     }
 
     @Test
-    fun `browser fallback is entered after the first classified failure`() {
+    fun `browser fallback is disabled in this build`() {
         val request = DownloadRequest(url = "https://example.test/watch")
-        assertTrue(
+        assertFalse(
             DownloadRequestFactory.shouldAttemptBrowserFallback(
                 request = request,
                 hasFailure = true,

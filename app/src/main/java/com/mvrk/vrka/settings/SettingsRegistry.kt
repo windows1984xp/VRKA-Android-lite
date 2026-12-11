@@ -419,6 +419,10 @@ internal object SettingsRegistry {
         if (tokens.isEmpty()) return emptyList()
 
         return ALL_SETTINGS.mapIndexedNotNull { index, descriptor ->
+            // Browser fallback settings are hidden in this build.
+            if (descriptor.category == SettingsCategoryId.BROWSER_FALLBACK) {
+                return@mapIndexedNotNull null
+            }
             val title = context.getString(descriptor.titleRes)
             val summary = context.getString(descriptor.summaryRes)
             val categoryTitle = context.getString(descriptor.category.titleRes)

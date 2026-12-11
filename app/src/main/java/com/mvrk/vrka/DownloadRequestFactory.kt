@@ -31,7 +31,11 @@ internal object DownloadRequestFactory {
         hasFailure: Boolean,
         cancelled: Boolean,
         allowResolvedRefresh: Boolean = false,
-    ): Boolean = hasFailure && (request.resolvedMediaUrl == null || allowResolvedRefresh) && !cancelled
+    ): Boolean = BROWSER_FALLBACK_ENABLED &&
+        hasFailure && (request.resolvedMediaUrl == null || allowResolvedRefresh) && !cancelled
+
+    /** Browser fallback is switched off in this build: yt-dlp is the only extraction path. */
+    internal const val BROWSER_FALLBACK_ENABLED = false
 
     internal fun browserFallbackRequest(
         request: DownloadRequest,

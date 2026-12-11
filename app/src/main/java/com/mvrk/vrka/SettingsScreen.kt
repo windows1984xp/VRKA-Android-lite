@@ -213,7 +213,9 @@ private fun SettingsHubScreen(
     val searchResults = remember(searchQuery, context, configuration) {
         SettingsRegistry.search(context, searchQuery)
     }
-    val allCategories = remember { SettingsCategoryId.entries }
+    val allCategories = remember {
+        SettingsCategoryId.entries.filter { it != SettingsCategoryId.BROWSER_FALLBACK }
+    }
     val hubListState = remember {
         LazyListState(
             firstVisibleItemIndex = initialScrollIndex,

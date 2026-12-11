@@ -88,12 +88,6 @@ internal fun SettingsScreen(
     val componentMap by updateManager.components.collectAsStateWithLifecycle()
     val batchState by updateManager.batchState.collectAsStateWithLifecycle()
     val batchUpdateResult by updateManager.batchUpdateResult.collectAsStateWithLifecycle()
-    val geckoManager = remember { GeckoRuntimeManager.getInstance(context) }
-    val geckoReady by geckoManager.isReady.collectAsStateWithLifecycle()
-    val uBlockActive by geckoManager.uBlockActive.collectAsStateWithLifecycle()
-    val mediaDetectorActive by geckoManager.mediaDetectorActive.collectAsStateWithLifecycle()
-    val uBlockInstalledVersion = componentMap[ComponentUpdateManager.ID_UBLOCK]?.installedVersion
-    val mediaDetectorBundled = remember(geckoManager) { geckoManager.hasBundledMediaDetector() }
     val appUpdateManager = remember { AppUpdateManager.getInstance(context, repository) }
     val appUpdateState by appUpdateManager.checkState.collectAsStateWithLifecycle()
     val appDownloadState by appUpdateManager.downloadState.collectAsStateWithLifecycle()
@@ -171,11 +165,6 @@ internal fun SettingsScreen(
                 batchState = batchState,
                 batchUpdateResult = batchUpdateResult,
                 runtimeManager = runtimeManager,
-                geckoReady = geckoReady,
-                uBlockActive = uBlockActive,
-                uBlockInstalledVersion = uBlockInstalledVersion,
-                mediaDetectorActive = mediaDetectorActive,
-                mediaDetectorBundled = mediaDetectorBundled,
                 diagnostics = diagnostics,
                 onClearDiagnostics = onClearDiagnostics,
                 deadLetterCleanupTasks = deadLetterCleanupTasks,
@@ -536,11 +525,6 @@ private fun SettingsCategorySubPage(
     batchState: BatchOperationState,
     batchUpdateResult: ComponentBatchResult? = null,
     runtimeManager: YtDlpRuntimeManager,
-    geckoReady: Boolean,
-    uBlockActive: Boolean,
-    uBlockInstalledVersion: String?,
-    mediaDetectorActive: Boolean,
-    mediaDetectorBundled: Boolean,
     diagnostics: List<DiagnosticEntry>,
     onClearDiagnostics: () -> Unit,
     deadLetterCleanupTasks: List<CleanupTaskSummary>,
@@ -666,28 +650,7 @@ private fun SettingsCategorySubPage(
                 null
             },
         )
-        SettingsCategoryId.BROWSER_FALLBACK -> listOf(
-            SubPageGroupSlot(
-                key = "browser_fallback_group",
-                settingIds = setOf(
-                    SettingsRegistry.ID_BROWSER_ENGINE,
-                    SettingsRegistry.ID_AD_BLOCKING,
-                    SettingsRegistry.ID_MEDIA_DETECTION,
-                    SettingsRegistry.ID_BROWSER_SESSION,
-                ),
-            ) {
-                SettingsBrowserFallbackSection(
-                    geckoReady = geckoReady,
-                    uBlockActive = uBlockActive,
-                    uBlockInstalledVersion = uBlockInstalledVersion,
-                    uBlockComponent = componentMap[ComponentUpdateManager.ID_UBLOCK],
-                    mediaDetectorActive = mediaDetectorActive,
-                    mediaDetectorBundled = mediaDetectorBundled,
-                    scope = scope,
-                    highlightedSettingId = highlightedSettingId,
-                )
-            },
-        )
+        SettingsCategoryId.BROWSER_FALLBACK -> emptyList()
         SettingsCategoryId.COMPONENTS_UPDATES -> listOf(
             SubPageGroupSlot(
                 key = "components_updates_group",

@@ -3363,7 +3363,7 @@ class VrkaDownloadManager internal constructor(
             originalPageUrl = job.request.url,
         )
 
-        val router = MediaEngineRouter(context, GeckoRuntimeManager.getInstance(context).runtime)
+        val router = MediaEngineRouter(context)
         val token = SimpleEngineCancellationToken()
         activeEngineTokens[job.id] = token
 

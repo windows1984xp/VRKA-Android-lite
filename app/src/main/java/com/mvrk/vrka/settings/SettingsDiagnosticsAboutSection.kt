@@ -487,9 +487,6 @@ internal fun SettingsAboutLinksGroup(
             }
         }
     }
-    val geckoVer = remember {
-        ComponentStatusPresentation.validateNumericVersion(BuildConfig.GECKOVIEW_VERSION) ?: unknownText
-    }
     val resolvedStatus = resolveAboutUpdateStatus(
         appUpdateState = appUpdateState,
         appDownloadState = appDownloadState,
@@ -719,7 +716,6 @@ internal fun SettingsAboutLinksGroup(
                     SettingsInfoRow(title = "uBlock Origin", value = ublockVer, isValueMono = true)
                 }
                 row {
-                    SettingsInfoRow(title = "GeckoView", value = geckoVer, isValueMono = true)
                 }
                 row {
                     SettingsInfoRow(title = "FFmpeg", value = ffmpegVer, isValueMono = true)

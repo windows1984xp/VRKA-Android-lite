@@ -502,19 +502,7 @@ class SecureComponentUpdater(
         if (!fileOperations.exists(xpiFile) || fileOperations.length(xpiFile) == 0L) {
             throw java.io.FileNotFoundException("XPI file is missing or empty: ${xpiFile.path}")
         }
-        return try {
-            XpiSignatureVerifier.verifyXpi(
-                xpiFile = xpiFile,
-                expectedId = expectedId,
-                expectedVersion = expectedVersion,
-                installedGeckoVersion = getInstalledGeckoViewVersion(),
-                trustedCaSpkiSha256 = trustedExtensionCaSpkiSha256,
-                clock = clock,
-            )
-        } catch (e: SecurityException) {
-            logE(TAG, "Extension signature validation failed for ${xpiFile.name}: ${e.message}")
-            throw e
-        }
+        throw UnsupportedOperationException("Browser extensions were removed from this build")
     }
 
     /**
@@ -647,10 +635,7 @@ class SecureComponentUpdater(
                 val postVersion = if (customExtensionValidator != null) {
                     customExtensionValidator.invoke(targetXpi)
                 } else {
-                    val ctx = context ?: throw IllegalStateException("Context required when customExtensionValidator is null")
-                    val geckoManager = GeckoRuntimeManager.getInstance(ctx)
-                    val ext = geckoManager.installAndVerifyExtension(targetXpi, expectedId, candidateVersion)
-                    ext.metaData.version.trim()
+                    throw IllegalStateException("Browser extensions were removed from this build")
                 }
 
                 if (postVersion.isNullOrBlank()) {
@@ -683,13 +668,6 @@ class SecureComponentUpdater(
             }
         } else {
             fileOperations.delete(targetXpi)
-        }
-        val ctx = context
-        if (ctx != null) {
-            runCatching {
-                val geckoManager = GeckoRuntimeManager.getInstance(ctx)
-                geckoManager.rollbackExtension(targetXpi.takeIf { fileOperations.exists(it) }, expectedId)
-            }
         }
     }
 
@@ -737,13 +715,7 @@ class SecureComponentUpdater(
         }
 
         fun getInstalledGeckoViewVersion(): String {
-            return runCatching {
-                BuildConfig.GECKOVIEW_VERSION
-            }.getOrNull()?.trim()?.ifBlank { null }
-                ?: runCatching {
-                    org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION
-                }.getOrNull()?.trim()?.ifBlank { null }
-                ?: "161.0"
+            return "0"
         }
 
         val UBLOCK_ASSET_REGEX = Regex("""^(uBlock0|ublock_origin)[._-].*\.xpi$""", RegexOption.IGNORE_CASE)

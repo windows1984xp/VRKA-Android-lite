@@ -433,8 +433,7 @@ class ComponentUpdateManager private constructor(
         if ((installedFile ?: bundled) != null &&
             (!ublockXpi.exists() || ublockXpi.length() == 0L || installedFile == null)
         ) {
-            runCatching { GeckoRuntimeManager.getInstance(context) }.getOrNull()
-                ?.seedBundledExtensionsIfMissing()
+            // Browser extensions were removed; nothing to seed.
         }
         if (installedFile != null || bundled != null) {
             val resolved = installedFile ?: bundled!!
@@ -442,8 +441,7 @@ class ComponentUpdateManager private constructor(
             return resolved
         }
         val runtimeVer = ComponentVersionPriority.sanitize(
-            runCatching { GeckoRuntimeManager.getInstance(context) }.getOrNull()
-                ?.getInstalledExtensionVersion(GeckoRuntimeManager.UBLOCK_ID),
+            null,
         )
         if (runtimeVer != null) {
             prefs.edit().putString(KEY_UBLOCK_VER, runtimeVer).apply()
@@ -532,12 +530,6 @@ class ComponentUpdateManager private constructor(
                 } finally {
                     updateState(id, ComponentStatusTransitions::resolutionFinished)
                 }
-            }
-            val diagStore = (context.applicationContext as? VrkaApplication)?.let { app ->
-                runCatching { app.diagnosticStore }.getOrNull()
-            }
-            runCatching {
-                GeckoRuntimeManager.getInstance(context).performUblockStartupSelfCheck(diagStore)
             }
         }
     }

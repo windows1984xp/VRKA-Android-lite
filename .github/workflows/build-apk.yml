@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -39,11 +39,39 @@ jobs:
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       - name: Build the debug APK
+        id: build
+        continue-on-error: true
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain assembleDebug 2>&1 | tee build.log
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8"
+
+      - name: Save the build result to the build-log branch
+        if: always()
+        run: |
+          {
+            echo "commit: ${GITHUB_SHA}"
+            echo "branch: ${GITHUB_REF_NAME}"
+            echo "result: ${{ steps.build.outcome }}"
+            echo "----- compiler errors -----"
+            grep -E '^e: |error:|FAILED|Unresolved|What went wrong' build.log | head -300 || true
+            echo "----- last 120 lines -----"
+            tail -120 build.log
+          } > "$RUNNER_TEMP/build-result.txt"
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout --orphan build-log
+          git rm -rf -q . || true
+          cp "$RUNNER_TEMP/build-result.txt" build-result.txt
+          git add build-result.txt
+          git commit -q -m "Build result for ${GITHUB_SHA}"
+          git push -f origin build-log
+
+      - name: Fail the job if the build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4

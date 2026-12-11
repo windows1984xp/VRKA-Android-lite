@@ -713,11 +713,6 @@ internal fun SettingsAboutLinksGroup(
                     SettingsInfoRow(title = "yt-dlp", value = ytdlpVer, isValueMono = true)
                 }
                 row {
-                    SettingsInfoRow(title = "uBlock Origin", value = ublockVer, isValueMono = true)
-                }
-                row {
-                }
-                row {
                     SettingsInfoRow(title = "FFmpeg", value = ffmpegVer, isValueMono = true)
                 }
             }

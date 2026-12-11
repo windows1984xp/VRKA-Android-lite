@@ -457,13 +457,6 @@ class ComponentUpdateManager private constructor(
                 name = "yt-dlp",
                 installedVersion = cachedInstalledYtDlpVersion(),
             ),
-            ID_UBLOCK to ComponentStatus(
-                id = ID_UBLOCK,
-                name = "uBlock Origin",
-                installedVersion = ComponentVersionPriority
-                    .sanitize(prefs.getString(KEY_UBLOCK_VER, null))
-                    .orEmpty(),
-            ),
         ),
     )
     val components: StateFlow<Map<String, ComponentStatus>> = _components.asStateFlow()
@@ -520,7 +513,7 @@ class ComponentUpdateManager private constructor(
 
     fun refreshInstalledVersions() {
         scope.launch {
-            listOf(ID_YTDLP, ID_UBLOCK).forEach { id ->
+            listOf(ID_YTDLP).forEach { id ->
                 // Until the artifact has been read, an empty version means "still resolving",
                 // not "unavailable". This flag is display-only and never marks the component
                 // as checking: discovery may already have completed while this read runs.
@@ -536,7 +529,7 @@ class ComponentUpdateManager private constructor(
 
     private fun observeComponentWorkers() {
         val workManager = runCatching { WorkManager.getInstance(context) }.getOrNull() ?: return
-        listOf(ID_YTDLP, ID_UBLOCK).forEach { compId ->
+        listOf(ID_YTDLP).forEach { compId ->
             val workName = ComponentUpdateWorker.getWorkName(compId)
             scope.launch {
                 workManager.getWorkInfosForUniqueWorkFlow(workName).collect { workInfos ->
@@ -837,8 +830,7 @@ class ComponentUpdateManager private constructor(
                 withTimeout(CHECK_TIMEOUT_MS + BATCH_CLEANUP_GRACE_MS) {
                     coroutineScope {
                         val ytdlp = async { checkUpdateInternal(ID_YTDLP, channel, isAutomaticCheck = true) }
-                        val ublock = async { checkUpdateInternal(ID_UBLOCK, channel, isAutomaticCheck = true) }
-                        awaitAll(ytdlp, ublock)
+                        awaitAll(ytdlp)
                     }
                 }
                 val anyFailed = _components.value.values.any { it.checkState == ComponentCheckState.CHECK_FAILED }
@@ -902,8 +894,7 @@ class ComponentUpdateManager private constructor(
                 withTimeout(CHECK_TIMEOUT_MS + BATCH_CLEANUP_GRACE_MS) {
                     coroutineScope {
                         val ytdlp = async { checkUpdateInternal(ID_YTDLP, channel, isAutomaticCheck = true) }
-                        val ublock = async { checkUpdateInternal(ID_UBLOCK, channel, isAutomaticCheck = true) }
-                        awaitAll(ytdlp, ublock)
+                        awaitAll(ytdlp)
                     }
                 }
 
@@ -1500,7 +1491,7 @@ class ComponentUpdateManager private constructor(
     companion object {
         const val ID_YTDLP = "ytdlp"
         const val ID_UBLOCK = "ublock"
-        internal val UPDATABLE_COMPONENT_ORDER = listOf(ID_YTDLP, ID_UBLOCK)
+        internal val UPDATABLE_COMPONENT_ORDER = listOf(ID_YTDLP)
         internal val UPDATABLE_COMPONENT_IDS = UPDATABLE_COMPONENT_ORDER.toSet()
 
         internal fun createForTesting(

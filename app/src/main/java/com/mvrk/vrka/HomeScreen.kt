@@ -512,6 +512,8 @@ internal fun HomeScreen(
                             VideoQuality.P720 -> "720p HD"
                             VideoQuality.P480 -> "480p"
                             VideoQuality.P360 -> "360p"
+                            VideoQuality.P240 -> "240p"
+                            VideoQuality.P144 -> "144p"
                         }
                         // Sizes come from the shared document, so every resolution is known
                         // without another extraction. Options are local re-selections and are
@@ -635,6 +637,7 @@ internal fun HomeScreen(
                     when (audioFormat) {
                         AudioFormat.MP3 -> stringResource(R.string.audio_desc_mp3)
                         AudioFormat.OPUS -> stringResource(R.string.audio_desc_opus)
+                        AudioFormat.M4A -> "M4A"
                         AudioFormat.WAV -> stringResource(R.string.audio_desc_wav)
                     },
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = VrkaMonoFamily),
@@ -1262,6 +1265,7 @@ internal fun DownloadConfirmationDialog(
         MediaMode.AUDIO -> when (request.audioFormat) {
             AudioFormat.MP3 -> stringResource(R.string.readout_mp3, request.mp3Bitrate)
             AudioFormat.OPUS -> stringResource(R.string.readout_opus)
+            AudioFormat.M4A -> "M4A"
             AudioFormat.WAV -> stringResource(R.string.readout_wav)
         }
     }

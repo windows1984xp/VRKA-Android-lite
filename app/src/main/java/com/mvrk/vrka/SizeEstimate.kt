@@ -846,6 +846,7 @@ object SizeEstimateCalculator {
                 }
             }
             AudioFormat.OPUS -> Unit
+            AudioFormat.M4A -> Unit
         }
 
         // The final container differs from the source stream, so a source size is only

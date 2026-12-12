@@ -67,10 +67,13 @@ enum class VideoQuality(val label: String, val height: Int?) {
     P720("720p", 720),
     P480("480p", 480),
     P360("360p", 360),
+    P240("240p", 240),
+    P144("144p", 144),
 }
 
 enum class AudioFormat(val label: String, val codec: String) {
     MP3("MP3 (compressed)", "mp3"),
+    M4A("M4A (native)", "m4a"),
     OPUS("Opus (prefer native)", "opus"),
     WAV("WAV (uncompressed)", "wav"),
 }

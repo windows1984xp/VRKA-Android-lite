@@ -7,6 +7,7 @@ internal fun requestSummary(request: DownloadRequest): String = when (request.mo
     MediaMode.AUDIO -> when (request.audioFormat) {
         AudioFormat.MP3 -> "MP3 • ${request.mp3Bitrate} kbps"
         AudioFormat.OPUS -> "Opus • Best Native Opus"
+        AudioFormat.M4A -> "M4A • Native"
         AudioFormat.WAV -> "WAV • Uncompressed PCM"
     }
 }
@@ -23,6 +24,7 @@ internal fun requestSummary(context: Context, request: DownloadRequest): String 
     MediaMode.AUDIO -> when (request.audioFormat) {
         AudioFormat.MP3 -> "MP3 • ${request.mp3Bitrate} kbps"
         AudioFormat.OPUS -> "Opus • ${context.getString(R.string.audio_quality_native_opus)}"
+        AudioFormat.M4A -> "M4A • Native"
         AudioFormat.WAV -> "WAV • ${context.getString(R.string.audio_quality_source_pcm)}"
     }
 }
@@ -41,6 +43,7 @@ internal fun jobMediaSummary(job: DownloadJob): String = when (job.request.mode)
     MediaMode.AUDIO -> when (job.request.audioFormat) {
         AudioFormat.MP3 -> "Audio • MP3 (${job.request.mp3Bitrate} kbps)"
         AudioFormat.OPUS -> "Audio • Opus (Native)"
+        AudioFormat.M4A -> "Audio • M4A (Native)"
         AudioFormat.WAV -> "Audio • WAV (PCM)"
     }
 }
@@ -74,6 +77,7 @@ internal fun jobMediaSummary(context: Context, job: DownloadJob): String = when 
     MediaMode.AUDIO -> when (job.request.audioFormat) {
         AudioFormat.MP3 -> context.getString(R.string.media_summary_audio_mp3, job.request.mp3Bitrate)
         AudioFormat.OPUS -> context.getString(R.string.media_summary_audio_opus)
+        AudioFormat.M4A -> "Audio • M4A"
         AudioFormat.WAV -> context.getString(R.string.media_summary_audio_wav)
     }
 }

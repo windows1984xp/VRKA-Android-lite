@@ -219,6 +219,7 @@ internal object DownloadRequestFactory {
 
     internal fun audioFormatSelector(format: AudioFormat): String = when (format) {
         AudioFormat.OPUS -> "bestaudio[acodec^=opus]/bestaudio/best"
+        AudioFormat.M4A -> "bestaudio[ext=m4a]/bestaudio/best"
         else -> "bestaudio/best"
     }
 
@@ -467,6 +468,7 @@ internal object DownloadRequestFactory {
         if (prefer60Fps) {
             tiers.add("bestvideo$heightFilter[fps>=60]+bestaudio")
         }
+        tiers.add("bestvideo$heightFilter[ext=mp4]+bestaudio[ext=m4a]")
         tiers.add("bestvideo$heightFilter+bestaudio")
         if (heightFilter.isNotEmpty()) {
             tiers.add("best$heightFilter")

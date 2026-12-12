@@ -12,8 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,23 +26,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,13 +51,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -98,21 +95,25 @@ internal fun ShareConfigSheet(
 
     var type by remember(link.id) {
         mutableStateOf(
+            // RE-Grab: the custom-command entry point was removed from this sheet;
+            // command templates remain available outside it.
             when {
-                initial.useCommands && settings.customCommandMode -> ShareMediaType.COMMANDS
                 initial.mode == MediaMode.AUDIO -> ShareMediaType.AUDIO
                 else -> ShareMediaType.VIDEO
             },
         )
     }
-    var quality by remember(link.id) { mutableStateOf(initial.quality) }
-    var audioFormat by remember(link.id) { mutableStateOf(initial.audioFormat) }
+    // Only the listed rows exist; any other remembered value starts on the nearest listed row.
+    var quality by remember(link.id) {
+        mutableStateOf(if (initial.quality in SHEET_QUALITIES) initial.quality else VideoQuality.P1080)
+    }
+    var audioFormat by remember(link.id) {
+        mutableStateOf(if (initial.audioFormat in SHEET_AUDIO) initial.audioFormat else AudioFormat.MP3)
+    }
     var bitrate by remember(link.id) { mutableStateOf(initial.mp3Bitrate) }
-    var subtitles by remember(link.id) { mutableStateOf(initial.downloadSubtitles) }
     var embedThumbnail by remember(link.id) { mutableStateOf(initial.embedThumbnail) }
     var rememberChoices by remember(link.id) { mutableStateOf(false) }
     var submitted by remember(link.id) { mutableStateOf(false) }
-
     val configuredTreeValid = OutputPublisher.isDestinationValid(context, settings.outputTreeUri)
     val needsLocation = !configuredTreeValid || settings.saveLocationMode == SaveLocationMode.ASK_EVERY_TIME
     var locationUri by remember(link.id) {
@@ -139,66 +140,53 @@ internal fun ShareConfigSheet(
         quality = quality,
         audioFormat = audioFormat,
         mp3Bitrate = bitrate,
-        downloadSubtitles = subtitles,
         embedThumbnail = embedThumbnail,
         useCommands = type == ShareMediaType.COMMANDS,
     )
-    val template = if (type == ShareMediaType.COMMANDS) {
-        settings.customCommandTemplates.firstOrNull { it.id == settings.selectedCustomCommandTemplateId }
-    } else {
-        null
-    }
-    val previewRequest = ShareRequestBuilder.build(link.url, preferences, type, template)
-    val selectionLabel = if (type == ShareMediaType.AUDIO) {
-        if (audioFormat == AudioFormat.MP3) {
-            "MP3 $bitrate kbps"
-        } else {
-            audioFormat.label.substringBefore(" (")
+    val previewRequest = ShareRequestBuilder.build(link.url, preferences, type)
+
+    // Per-row size estimates, keyed by AudioFormat/VideoQuality name. Every row is built
+    // from the same initial preferences the sheet opened with, so the estimate for the
+    // selected row describes exactly the request that will be enqueued. A row whose size
+    // is unknown simply shows no size.
+    var rowEstimates by remember(link.id) { mutableStateOf<Map<String, SizeEstimate>>(emptyMap()) }
+    var finishedRows by remember(link.id) { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(link.id) {
+        val audioRows = SHEET_AUDIO.map { format ->
+            format.name to ShareRequestBuilder.build(
+                link.url,
+                initial.copy(mode = MediaMode.AUDIO, audioFormat = format),
+                ShareMediaType.AUDIO,
+            )
         }
-    } else {
-        videoQualityLabel(quality)
-    }
-
-    val estimateGate = remember(link.id) { SizeEstimateGate() }
-    var estimate by remember(link.id) { mutableStateOf<SizeEstimate?>(null) }
-    var estimateFor by remember(link.id) { mutableStateOf<DownloadRequest?>(null) }
-    var estimating by remember(link.id) { mutableStateOf(settings.showDownloadSizeConfirmation) }
-    var estimateRetryToken by remember(link.id) { mutableStateOf(0) }
-    var firstPreflight by remember(link.id) { mutableStateOf(true) }
-
-    LaunchedEffect(previewRequest, settings.showDownloadSizeConfirmation, estimateRetryToken) {
-        estimateGate.invalidate()
-        if (!settings.showDownloadSizeConfirmation) {
-            estimate = null
-            estimateFor = null
-            estimating = false
-            return@LaunchedEffect
+        val videoRows = SHEET_QUALITIES.map { item ->
+            item.name to ShareRequestBuilder.build(
+                link.url,
+                initial.copy(mode = MediaMode.VIDEO, quality = item),
+                ShareMediaType.VIDEO,
+            )
         }
-        estimating = true
-        estimate = null
-        estimateFor = null
-        val token = estimateGate.begin()
-        // The sheet appears immediately. Only selection changes are debounced; the first
-        // preflight and explicit retries start at once.
-        val immediate = estimateRetryToken > 0 || firstPreflight
-        firstPreflight = false
-        if (!immediate) delay(ESTIMATE_DEBOUNCE_MS)
-        val result = runCatching { onEstimateSize(previewRequest, estimateRetryToken > 0) }
-            .getOrElse { SizeEstimate.unavailable("error") }
-        if (!estimateGate.accepts(token)) return@LaunchedEffect
-        estimate = result
-        estimateFor = previewRequest
-        estimating = false
-    }
-    DisposableEffect(link.id) {
-        onDispose { estimateGate.invalidate() }
+        val all = if (type == ShareMediaType.AUDIO) audioRows + videoRows else videoRows + audioRows
+        suspend fun fetch(key: String, request: DownloadRequest) {
+            val result = runCatching { onEstimateSize(request, false) }
+                .getOrElse { SizeEstimate.unavailable("error") }
+            if (result.isAvailable) {
+                rowEstimates = rowEstimates + (key to result)
+            }
+            finishedRows = finishedRows + key
+        }
+        // Start immediately. The first row does the one real lookup; the rest reuse its
+        // cached format table, so they are launched together as soon as it returns.
+        all.firstOrNull()?.let { (key, request) -> fetch(key, request) }
+        coroutineScope {
+            all.drop(1).forEach { (key, request) ->
+                launch { fetch(key, request) }
+            }
+        }
     }
 
-    // A result is only valid for the exact request that produced it. This closes the
-    // composition window between a selection change and its LaunchedEffect restart.
-    val validEstimate = estimate.takeIf { estimateFor == previewRequest }
-    val effectiveEstimating = estimating ||
-        (settings.showDownloadSizeConfirmation && estimateFor != previewRequest)
+    val selectedKey = if (type == ShareMediaType.AUDIO) audioFormat.name else quality.name
+    val selectedEstimate = rowEstimates[selectedKey]
 
     val locationReady = !needsLocation ||
         (locationUri.isNotBlank() && OutputPublisher.isDestinationValid(context, locationUri))
@@ -227,7 +215,7 @@ internal fun ShareConfigSheet(
         }
         onEnqueue(
             previewRequest.copy(destinationTreeUri = destination),
-            validEstimate,
+            selectedEstimate,
         )
         onDismiss()
     }
@@ -258,8 +246,7 @@ internal fun ShareConfigSheet(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .windowInsetsPadding(WindowInsets.navigationBars)
-                        .imePadding()
-                        .padding(bottom = 16.dp),
+                        .padding(bottom = 12.dp),
                 ) {
                     Surface(
                         shape = RoundedCornerShape(28.dp),
@@ -273,212 +260,108 @@ internal fun ShareConfigSheet(
                             // children; without this the scrolling content escapes the card.
                             .clip(RoundedCornerShape(28.dp)),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 20.dp, vertical = 20.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.share_sheet_title),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = VrkaTokens.TextPrimary,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                stringResource(R.string.share_sheet_source),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = VrkaMonoFamily,
-                                    letterSpacing = 1.1.sp,
-                                ),
-                                color = VrkaTokens.TextTertiary,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                link.url.hostLabel(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = VrkaTokens.TextPrimary,
-                            )
-                            Text(
-                                link.url,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = VrkaMonoFamily),
-                                color = VrkaTokens.TextSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        Column {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.download_video_as),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = VrkaTokens.TextPrimary,
+                                )
 
-                            Spacer(Modifier.height(18.dp))
-                            ShareSectionLabel(stringResource(R.string.share_section_type))
-                            ShareChoiceRow {
-                                ShareMediaType.entries.forEach { item ->
-                                    if (item == ShareMediaType.COMMANDS && !settings.customCommandMode) return@forEach
-                                    VrkaChip(
-                                        selected = type == item,
-                                        onClick = { type = item },
-                                        label = when (item) {
-                                            ShareMediaType.VIDEO -> stringResource(R.string.media_mode_video)
-                                            ShareMediaType.AUDIO -> stringResource(R.string.media_mode_audio)
-                                            ShareMediaType.COMMANDS -> stringResource(R.string.share_type_commands)
+                                Spacer(Modifier.height(14.dp))
+                                ShareSectionLabel(stringResource(R.string.section_music))
+                                SHEET_AUDIO.forEach { item ->
+                                    FormatRow(
+                                        iconRes = R.drawable.ic_music_note,
+                                        label = item.label.substringBefore(" ("),
+                                        estimate = rowEstimates[item.name],
+                                        pending = item.name !in finishedRows,
+                                        selected = type == ShareMediaType.AUDIO &&
+                                            audioFormat == item,
+                                        onClick = {
+                                            type = ShareMediaType.AUDIO
+                                            audioFormat = item
                                         },
-                                        isMonospace = true,
                                     )
                                 }
-                            }
 
-                            when (type) {
-                                ShareMediaType.VIDEO -> {
-                                    Spacer(Modifier.height(16.dp))
-                                    ShareSectionLabel(stringResource(R.string.section_video_resolution))
-                                    ShareChoiceRow {
-                                        VideoQuality.entries.forEach { item ->
-                                            VrkaChip(
-                                                selected = quality == item,
-                                                onClick = { quality = item },
-                                                label = videoQualityLabel(item),
-                                                isMonospace = true,
-                                            )
-                                        }
-                                    }
+                                Spacer(Modifier.height(14.dp))
+                                ShareSectionLabel(stringResource(R.string.media_mode_video))
+                                SHEET_QUALITIES.forEach { item ->
+                                    FormatRow(
+                                        iconRes = R.drawable.ic_video_play,
+                                        label = videoRowLabel(item),
+                                        estimate = rowEstimates[item.name],
+                                        pending = item.name !in finishedRows,
+                                        selected = type == ShareMediaType.VIDEO &&
+                                            quality == item,
+                                        onClick = {
+                                            type = ShareMediaType.VIDEO
+                                            quality = item
+                                        },
+                                    )
                                 }
-                                ShareMediaType.AUDIO -> {
-                                    Spacer(Modifier.height(16.dp))
-                                    ShareSectionLabel(stringResource(R.string.section_audio_format))
-                                    ShareChoiceRow {
-                                        AudioFormat.entries.forEach { item ->
-                                            VrkaChip(
-                                                selected = audioFormat == item,
-                                                onClick = { audioFormat = item },
-                                                label = item.label.substringBefore(" ("),
-                                                isMonospace = true,
-                                            )
-                                        }
-                                    }
-                                    if (audioFormat == AudioFormat.MP3) {
-                                        Spacer(Modifier.height(14.dp))
-                                        ShareSectionLabel(stringResource(R.string.section_mp3_bitrate))
-                                        ShareChoiceRow {
-                                            listOf(320, 256, 224, 192, 160, 128).forEach { item ->
-                                                VrkaChip(
-                                                    selected = bitrate == item,
-                                                    onClick = { bitrate = item },
-                                                    label = "$item kbps",
-                                                    isMonospace = true,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                ShareMediaType.COMMANDS -> {
+
+                                if (needsLocation) {
                                     Spacer(Modifier.height(12.dp))
                                     Text(
-                                        stringResource(
-                                            R.string.share_commands_template,
-                                            template?.name ?: stringResource(R.string.share_commands_none),
-                                        ),
+                                        stringResource(R.string.dialog_download_location_desc),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = VrkaTokens.TextSecondary,
                                     )
-                                }
-                            }
-
-                            if (type != ShareMediaType.COMMANDS) {
-                                Spacer(Modifier.height(10.dp))
-                                ShareOptionToggle(
-                                    label = stringResource(R.string.opt_download_subtitles),
-                                    checked = subtitles,
-                                    onCheckedChange = { subtitles = it },
-                                )
-                            }
-                            if (type == ShareMediaType.VIDEO || (type == ShareMediaType.AUDIO && audioFormat != AudioFormat.WAV)) {
-                                ShareOptionToggle(
-                                    label = stringResource(R.string.opt_embed_thumbnail),
-                                    checked = embedThumbnail,
-                                    onCheckedChange = { embedThumbnail = it },
-                                )
-                            }
-
-                            if (settings.showDownloadSizeConfirmation) {
-                                Spacer(Modifier.height(14.dp))
-                                ShareEstimateCard(
-                                    estimate = validEstimate,
-                                    pending = effectiveEstimating,
-                                    selectionLabel = selectionLabel,
-                                    onRetry = { estimateRetryToken++ },
-                                )
-                            }
-
-                            Spacer(Modifier.height(12.dp))
-                            ShareOptionToggle(
-                                label = stringResource(R.string.share_remember_choices),
-                                checked = rememberChoices,
-                                onCheckedChange = { rememberChoices = it },
-                            )
-
-                            if (needsLocation) {
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    stringResource(R.string.dialog_download_location_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = VrkaTokens.TextSecondary,
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = VrkaTokens.SurfaceCard,
-                                    border = BorderStroke(1.dp, VrkaTokens.BorderSubtle),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    Spacer(Modifier.height(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = VrkaTokens.SurfaceCard,
+                                        border = BorderStroke(1.dp, VrkaTokens.BorderSubtle),
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Column {
-                                            Text(
-                                                stringResource(R.string.label_destination),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = VrkaTokens.TextTertiary,
-                                            )
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                OutputPublisher.formatDisplayPath(locationUri),
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = VrkaMonoFamily),
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = VrkaTokens.TextPrimary,
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    stringResource(R.string.label_destination),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = VrkaTokens.TextTertiary,
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    OutputPublisher.formatDisplayPath(locationUri),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = VrkaMonoFamily),
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = VrkaTokens.TextPrimary,
+                                                )
+                                            }
+                                            VrkaOutlinedButton(
+                                                text = stringResource(R.string.btn_choose_location),
+                                                onClick = { folderPicker.launch(null) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                height = 36.dp,
                                             )
                                         }
-                                        VrkaOutlinedButton(
-                                            text = stringResource(R.string.btn_choose_location),
-                                            onClick = { folderPicker.launch(null) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            height = 36.dp,
-                                        )
                                     }
                                 }
-                                ShareOptionToggle(
-                                    label = stringResource(R.string.opt_remember_location),
-                                    checked = rememberLocation,
-                                    onCheckedChange = { rememberLocation = it },
-                                )
                             }
 
-                            Spacer(Modifier.height(20.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp),
                             ) {
-                                VrkaOutlinedButton(
-                                    text = stringResource(R.string.btn_cancel),
-                                    onClick = onDismiss,
-                                    modifier = Modifier.weight(1f),
-                                    height = 50.dp,
-                                )
                                 VrkaPrimaryButton(
                                     text = stringResource(R.string.btn_download),
                                     onClick = { submit() },
-                                    modifier = Modifier.weight(1.4f),
+                                    modifier = Modifier.fillMaxWidth(),
                                     enabled = canDownload,
-                                    height = 50.dp,
+                                    height = 52.dp,
                                 )
                             }
                         }
@@ -490,15 +373,23 @@ internal fun ShareConfigSheet(
 }
 
 @Composable
-private fun videoQualityLabel(item: VideoQuality): String = when (item) {
-    VideoQuality.BEST -> stringResource(R.string.video_quality_best)
-    VideoQuality.P2160 -> "2160p 4K"
-    VideoQuality.P1440 -> "1440p 2K"
-    VideoQuality.P1080 -> "1080p FHD"
-    VideoQuality.P720 -> "720p HD"
-    VideoQuality.P480 -> "480p"
-    VideoQuality.P360 -> "360p"
+private fun videoRowLabel(item: VideoQuality): String = when (item) {
+    VideoQuality.P1080 -> "1080p"
+    VideoQuality.P720 -> stringResource(R.string.video_quality_720_high)
+    VideoQuality.P480 -> stringResource(R.string.video_quality_480_fast)
+    else -> item.label
 }
+
+private val SHEET_QUALITIES = listOf(
+    VideoQuality.P1080,
+    VideoQuality.P720,
+    VideoQuality.P480,
+    VideoQuality.P360,
+    VideoQuality.P240,
+    VideoQuality.P144,
+)
+
+private val SHEET_AUDIO = listOf(AudioFormat.M4A, AudioFormat.MP3)
 
 @Composable
 private fun ShareSectionLabel(text: String) {
@@ -506,143 +397,94 @@ private fun ShareSectionLabel(text: String) {
         text,
         style = MaterialTheme.typography.labelSmall.copy(
             fontFamily = VrkaMonoFamily,
+            fontSize = 10.sp,
             letterSpacing = 1.1.sp,
             fontWeight = FontWeight.Bold,
         ),
         color = VrkaTokens.TextTertiary,
-        modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
     )
 }
 
+/**
+ * One SnapTube-style option row: icon, plain label, right-aligned size (blank while the
+ * size is unknown), and a radio circle at the far right.
+ */
 @Composable
-private fun ShareChoiceRow(content: @Composable () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        content = { content() },
-    )
-}
-
-@Composable
-private fun ShareOptionToggle(
+private fun FormatRow(
+    iconRes: Int,
     label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    estimate: SizeEstimate?,
+    pending: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
 ) {
+    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .vrkaClickable(shape = RoundedCornerShape(8.dp)) { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = androidx.compose.material3.CheckboxDefaults.colors(
-                checkedColor = VrkaTokens.Accent,
-                checkmarkColor = MaterialTheme.colorScheme.onPrimary,
-            ),
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = VrkaTokens.TextSecondary,
+            modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             label,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
             color = VrkaTokens.TextPrimary,
+            modifier = Modifier.weight(1f),
         )
+        if (pending) {
+            Text(
+                stringResource(R.string.size_calculating),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = VrkaMonoFamily, fontSize = 11.sp),
+                color = VrkaTokens.TextTertiary,
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        val available = estimate?.takeIf { it.isAvailable }
+        val bytes = available?.bytes
+        if (available != null && bytes != null && bytes > 0L) {
+            val marker = if (available.kind == SizeEstimateKind.EXACT) "" else "~"
+            Text(
+                marker + AndroidFormatter.formatFileSize(context, bytes),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = VrkaMonoFamily, fontSize = 11.sp),
+                color = VrkaTokens.TextSecondary,
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        RadioMark(selected = selected)
     }
 }
 
 @Composable
-private fun ShareEstimateCard(
-    estimate: SizeEstimate?,
-    pending: Boolean,
-    selectionLabel: String,
-    onRetry: () -> Unit,
-) {
-    val context = LocalContext.current
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = VrkaTokens.SurfaceCard,
-        border = BorderStroke(1.dp, VrkaTokens.BorderSubtle),
-        modifier = Modifier.fillMaxWidth(),
+private fun RadioMark(selected: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(if (selected) VrkaTokens.Accent else Color.Transparent)
+            .border(
+                2.dp,
+                if (selected) VrkaTokens.Accent else VrkaTokens.TextTertiary,
+                CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            when {
-                pending -> Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = VrkaTokens.AccentLight,
-                    )
-                    Text(
-                        stringResource(R.string.estimate_checking),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = VrkaTokens.TextSecondary,
-                    )
-                }
-                estimate?.isAvailable == true -> {
-                    Text(
-                        selectionLabel + " · " + stringResource(
-                            if (estimate.kind == SizeEstimateKind.EXACT) {
-                                R.string.estimate_exact
-                            } else {
-                                R.string.estimate_approximate
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = VrkaTokens.TextTertiary,
-                    )
-                    Text(
-                        AndroidFormatter.formatFileSize(context, estimate.bytes ?: 0L),
-                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = VrkaMonoFamily),
-                        fontWeight = FontWeight.Bold,
-                        color = VrkaTokens.TextPrimary,
-                    )
-                }
-                estimate?.detail?.startsWith("playlist") == true -> {
-                    Text(
-                        stringResource(R.string.estimate_playlist_per_item),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = VrkaTokens.TextPrimary,
-                    )
-                    Text(
-                        stringResource(R.string.estimate_playlist_per_item_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = VrkaTokens.TextSecondary,
-                    )
-                }
-                else -> {
-                    Text(
-                        stringResource(R.string.estimate_unavailable),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = VrkaTokens.TextSecondary,
-                    )
-                    Text(
-                        stringResource(R.string.estimate_unavailable_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = VrkaTokens.TextTertiary,
-                    )
-                    TextButton(
-                        onClick = onRetry,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 0.dp,
-                            vertical = 0.dp,
-                        ),
-                    ) {
-                        Text(stringResource(R.string.action_retry))
-                    }
-                }
-            }
+        if (selected) {
+            Icon(
+                painter = painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp),
+            )
         }
     }
 }
-
-private const val ESTIMATE_DEBOUNCE_MS = 300L

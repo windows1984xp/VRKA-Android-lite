@@ -42,6 +42,7 @@ internal fun ConfigurationSummary(
         MediaMode.AUDIO -> when (audioFormat) {
             AudioFormat.MP3 -> stringResource(R.string.readout_mp3, bitrate)
             AudioFormat.OPUS -> stringResource(R.string.readout_opus)
+        AudioFormat.M4A -> "M4A"
             AudioFormat.WAV -> stringResource(R.string.readout_wav)
         }
     }

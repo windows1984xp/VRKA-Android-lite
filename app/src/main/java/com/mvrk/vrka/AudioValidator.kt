@@ -94,6 +94,12 @@ internal object AudioValidator {
                     Log.i("VRKA", "MP3 stream validated: actual=${actualKbps}kbps, requested=${expectedBitrateKbps}kbps, duration=${info.durationMs}ms")
                 }
             }
+            AudioFormat.M4A -> {
+                check(ext in setOf("m4a", "mp4", "aac")) {
+                    "Audio validation failed: M4A output must have .m4a extension, got .$ext"
+                }
+                Log.i("VRKA", "M4A stream validated: codec=${info.codecName}, duration=${info.durationMs}ms")
+            }
             AudioFormat.OPUS -> {
                 check(ext in setOf("opus", "ogg")) {
                     "Audio validation failed: Opus output must have .opus or .ogg extension, got .$ext"

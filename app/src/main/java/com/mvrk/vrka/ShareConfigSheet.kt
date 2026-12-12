@@ -57,7 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.CircularProgressIndicator
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -185,6 +187,16 @@ internal fun ShareConfigSheet(
         }
     }
 
+    val totalRows = SHEET_AUDIO.size + SHEET_QUALITIES.size
+    var timedOut by remember(link.id) { mutableStateOf(false) }
+    LaunchedEffect(link.id) {
+        delay(12_000)
+        timedOut = true
+    }
+    // The list appears only once every size is known (or the lookup took too long), so
+    // sizes never show up as "Calculating".
+    val sizesReady = finishedRows.size >= totalRows || timedOut
+
     val selectedKey = if (type == ShareMediaType.AUDIO) audioFormat.name else quality.name
     val selectedEstimate = rowEstimates[selectedKey]
 
@@ -274,6 +286,26 @@ internal fun ShareConfigSheet(
                                     color = VrkaTokens.TextPrimary,
                                 )
 
+                                if (!sizesReady) {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                                color = VrkaTokens.Accent,
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(
+                                                stringResource(R.string.getting_video_info),
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                                color = VrkaTokens.TextSecondary,
+                                            )
+                                        }
+                                    }
+                                } else {
                                 Spacer(Modifier.height(14.dp))
                                 ShareSectionLabel(stringResource(R.string.section_music))
                                 SHEET_AUDIO.forEach { item ->
@@ -281,7 +313,7 @@ internal fun ShareConfigSheet(
                                         iconRes = R.drawable.ic_music_note,
                                         label = item.label.substringBefore(" ("),
                                         estimate = rowEstimates[item.name],
-                                        pending = item.name !in finishedRows,
+                                        pending = false,
                                         selected = type == ShareMediaType.AUDIO &&
                                             audioFormat == item,
                                         onClick = {
@@ -298,7 +330,7 @@ internal fun ShareConfigSheet(
                                         iconRes = R.drawable.ic_video_play,
                                         label = videoRowLabel(item),
                                         estimate = rowEstimates[item.name],
-                                        pending = item.name !in finishedRows,
+                                        pending = false,
                                         selected = type == ShareMediaType.VIDEO &&
                                             quality == item,
                                         onClick = {
@@ -308,6 +340,7 @@ internal fun ShareConfigSheet(
                                     )
                                 }
 
+                                }
                                 if (needsLocation) {
                                     Spacer(Modifier.height(12.dp))
                                     Text(
